@@ -1,0 +1,139 @@
+
+<h2 class="sr-only">Interaktives Vigenère-Quadrat mit verschiebbarem Geheimtextbuchstaben</h2>
+
+<style>
+  #vig-wrap { padding: 1rem 0; font-family: var(--font-mono); }
+  #controls { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-end; margin-bottom: 1.5rem; }
+  .ctrl-group { display: flex; flex-direction: column; gap: 6px; }
+  .ctrl-group label { font-size: 13px; color: var(--color-text-secondary); font-family: var(--font-sans); }
+  .ctrl-group select, .ctrl-group input[type=text] { font-family: var(--font-mono); font-size: 15px; text-transform: uppercase; width: 60px; text-align: center; }
+  #result-display { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-tertiary); margin-bottom: 1.5rem; }
+  #result-display .res-label { font-size: 13px; color: var(--color-text-secondary); font-family: var(--font-sans); }
+  #result-display .res-letter { font-size: 28px; font-weight: 500; color: var(--color-text-primary); min-width: 32px; text-align: center; }
+  #result-display .res-arrow { font-size: 18px; color: var(--color-text-tertiary); }
+
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; }
+  td { width: 22px; height: 22px; text-align: center; vertical-align: middle; font-size: 11px; font-weight: 400; color: var(--color-text-primary); border: 0.5px solid var(--color-border-tertiary); cursor: default; transition: background 0.15s; }
+  td.header-col { background: #9FE1CB; color: #085041; font-weight: 500; }
+  td.header-row { background: #9FE1CB; color: #085041; font-weight: 500; }
+  td.highlight-col { background: #E1F5EE; color: #0F6E56; }
+  td.highlight-row { background: #E1F5EE; color: #0F6E56; }
+  td.result-cell { background: #085041; color: #E1F5EE; font-weight: 500; border-radius: 3px; }
+
+  @media (prefers-color-scheme: dark) {
+    td.header-col, td.header-row { background: #085041; color: #9FE1CB; }
+    td.highlight-col, td.highlight-row { background: #04342C; color: #5DCAA5; }
+    td.result-cell { background: #5DCAA5; color: #04342C; }
+  }
+
+  #slider-wrap { margin-bottom: 1.5rem; }
+  #slider-wrap label { font-size: 13px; color: var(--color-text-secondary); font-family: var(--font-sans); display: block; margin-bottom: 8px; }
+  #col-slider { width: 100%; }
+  .slider-letters { display: flex; justify-content: space-between; font-size: 10px; color: var(--color-text-tertiary); font-family: var(--font-mono); margin-top: 4px; }
+</style>
+
+<div id="vig-wrap">
+  <div id="controls">
+    <div class="ctrl-group">
+      <label>Schlüsselbuchstabe (Zeile)</label>
+      <select id="sel-row"></select>
+    </div>
+    <div class="ctrl-group">
+      <label>Klartextbuchstabe (Spalte) — Schieber</label>
+      <div id="slider-wrap" style="min-width:260px;">
+        <input type="range" id="col-slider" min="0" max="25" value="0" step="1">
+        <div class="slider-letters" id="slider-labels"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="result-display">
+    <span class="res-label">Klartext</span>
+    <span class="res-letter" id="res-plain">A</span>
+    <span class="res-arrow">+</span>
+    <span class="res-label">Schlüssel</span>
+    <span class="res-letter" id="res-key">A</span>
+    <span class="res-arrow">=</span>
+    <span class="res-label">Geheimtext</span>
+    <span class="res-letter" id="res-cipher" style="color:#0F6E56; font-size:32px;">A</span>
+  </div>
+
+  <div class="table-wrap">
+    <table id="vtable"></table>
+  </div>
+</div>
+
+<script>
+const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const selRow = document.getElementById('sel-row');
+const colSlider = document.getElementById('col-slider');
+const sliderLabels = document.getElementById('slider-labels');
+const vtable = document.getElementById('vtable');
+const resCipher = document.getElementById('res-cipher');
+const resPlain = document.getElementById('res-plain');
+const resKey = document.getElementById('res-key');
+
+ALPHA.forEach((l, i) => {
+  const opt = document.createElement('option');
+  opt.value = i; opt.textContent = l;
+  selRow.appendChild(opt);
+});
+
+const shown = [0, 5, 10, 15, 20, 25];
+ALPHA.forEach((l, i) => {
+  const span = document.createElement('span');
+  span.textContent = shown.includes(i) ? l : '';
+  sliderLabels.appendChild(span);
+});
+
+function buildTable() {
+  vtable.innerHTML = '';
+  const rowIdx = parseInt(selRow.value);
+  const colIdx = parseInt(colSlider.value);
+
+  const headerRow = document.createElement('tr');
+  const cornerTd = document.createElement('td');
+  cornerTd.style.background = 'transparent'; cornerTd.style.border = 'none';
+  headerRow.appendChild(cornerTd);
+  ALPHA.forEach((l, ci) => {
+    const td = document.createElement('td');
+    td.textContent = l;
+    td.className = ci === colIdx ? 'header-col' : 'header-row';
+    headerRow.appendChild(td);
+  });
+  vtable.appendChild(headerRow);
+
+  ALPHA.forEach((rowLetter, ri) => {
+    const tr = document.createElement('tr');
+    const rowHeader = document.createElement('td');
+    rowHeader.textContent = rowLetter;
+    rowHeader.className = ri === rowIdx ? 'header-col' : 'header-row';
+    tr.appendChild(rowHeader);
+
+    ALPHA.forEach((_, ci) => {
+      const td = document.createElement('td');
+      const letter = ALPHA[(ri + ci) % 26];
+      td.textContent = letter;
+      if (ri === rowIdx && ci === colIdx) {
+        td.className = 'result-cell';
+      } else if (ri === rowIdx) {
+        td.className = 'highlight-row';
+      } else if (ci === colIdx) {
+        td.className = 'highlight-col';
+      }
+      tr.appendChild(td);
+    });
+    vtable.appendChild(tr);
+  });
+
+  const cipher = ALPHA[(rowIdx + colIdx) % 26];
+  resCipher.textContent = cipher;
+  resPlain.textContent = ALPHA[colIdx];
+  resKey.textContent = ALPHA[rowIdx];
+}
+
+selRow.addEventListener('change', buildTable);
+colSlider.addEventListener('input', buildTable);
+buildTable();
+</script>
